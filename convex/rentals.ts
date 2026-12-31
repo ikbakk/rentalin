@@ -45,6 +45,9 @@ export const start = mutation({
     const vehicle = await ctx.db.get(reservation.vehicleId);
     if (!vehicle || vehicle.businessId !== reservation.businessId) throw new Error("Vehicle not found");
     if (vehicle.status === "maintenance" || vehicle.status === "inactive") throw new Error("Vehicle cannot be handed over in its current state");
+    // An overdue rental no longer overlaps by date, but the vehicle is still out.
+    const vehicleRentals = await ctx.db.query("rentals").withIndex("by_vehicle", q => q.eq("vehicleId", vehicle._id)).collect();
+    if (vehicleRentals.some((item) => item.status === "active")) throw new Error("Vehicle is still out on another rental. Process its return first");
     await assertVehicleAvailable(ctx, vehicle, parseBookingInterval(reservation.startDate, reservation.endDate), reservation._id);
     if (reservation.customerId) {
       const customer = await ctx.db.get(reservation.customerId);
@@ -112,16 +115,7 @@ export const complete = mutation({
     if (vehicle && vehicle.businessId === rental.businessId && vehicle.status !== "maintenance" && vehicle.status !== "inactive") {
       const otherRentals = await ctx.db.query("rentals").withIndex("by_vehicle", q => q.eq("vehicleId", vehicle._id)).collect();
       const anotherActiveRental = otherRentals.some((item) => item._id !== rentalId && item.status === "active");
-      if (!anotherActiveRental) {
-        const reservations = await ctx.db.query("reservations").withIndex("by_vehicle", q => q.eq("vehicleId", vehicle._id)).collect();
-        const reservedAfterReturn = reservations.some((item) =>
-          item.businessId === rental.businessId
-          && item._id !== rental.reservationId
-          && ["confirmed", "preRental", "ready", "active"].includes(item.status)
-          && Date.parse(item.endDate) > Date.parse(now),
-        );
-        await ctx.db.patch(vehicle._id, { status: reservedAfterReturn ? "reserved" : "available" });
-      }
+      if (!anotherActiveRental) await ctx.db.patch(vehicle._id, { status: "available" });
     }
     await ctx.db.patch(rental.reservationId, { status: "completed" });
     await writeActivity(ctx, {

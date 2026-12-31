@@ -123,7 +123,12 @@ function InspectionDetailContent({
   const handleFail = async () => {
     if (!failReason.trim()) return
     try {
-      await failInspection.mutateAsync({ id: inspectionId, reason: failReason })
+      await failInspection.mutateAsync({
+        id: inspectionId,
+        reason: failReason,
+        photoUrls: addedPhotoId ? [addedPhotoId] : [],
+        notes: inspectionNotes,
+      })
       toast.success("Inspection failed; vehicle moved to maintenance")
       setFailDialogOpen(false)
       setFailReason("")

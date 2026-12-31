@@ -24,6 +24,7 @@ function mapReservation(r: ReservationRecord): ReservationResponse {
     estimatedCost: r.estimatedCost,
     currency: r.currency,
     status: reservationStatuses[r.status],
+    publicToken: r.publicToken,
   };
 }
 

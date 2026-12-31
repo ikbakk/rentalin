@@ -5,6 +5,7 @@ import { assertVehicleAvailable, parseBookingInterval } from "./bookingRules";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { verifyTurnstile } from "./turnstile";
+import { findOrCreateCustomer } from "./customers";
 
 const inquiryArgs = {
     slug: v.string(),
@@ -42,7 +43,7 @@ export const createVerified = internalMutation({
     if (!business) throw new Error("Business not found");
 
     const vehicle = await ctx.db.get(args.vehicleId);
-    if (!vehicle || vehicle.businessId !== business._id || vehicle.status !== "available") {
+    if (!vehicle || vehicle.businessId !== business._id || vehicle.status === "maintenance" || vehicle.status === "inactive") {
       throw new Error("Vehicle not found");
     }
 
@@ -63,8 +64,10 @@ export const createVerified = internalMutation({
 
     if (bucket) await ctx.db.patch(bucket._id, { count: bucket.count + 1 });
     else await ctx.db.insert("inquiryLimits", { businessId: business._id, windowStart, count: 1 });
+    const customerId = await findOrCreateCustomer(ctx, business._id, customerName, customerPhone);
     return ctx.db.insert("inquiries", {
       businessId: business._id,
+      customerId,
       vehicleId: args.vehicleId,
       customerName,
       customerPhone,

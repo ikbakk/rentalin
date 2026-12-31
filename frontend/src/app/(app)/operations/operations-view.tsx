@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button"
 import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { Car, DollarSign, MessageSquare, TrendingUp, ArrowRight, Clock, AlertTriangle, CheckCircle2, CalendarDays } from "lucide-react"
-import type { OperationItem } from "@/components/shared/operation-card"
+import { buildOperationItems, getTimeBucket, type ExtendedOperationItem, type TimeBucket } from "@/lib/operation-items"
 
 type TimeFilter = "today" | "tomorrow" | "week" | "overdue" | "all"
 
@@ -32,11 +32,6 @@ const priorityMap: Record<string, string> = {
   inquiry: "info",
 }
 
-interface ExtendedOperationItem extends OperationItem {
-  date?: string
-  endDate?: string
-}
-
 function getActionPath(item: ExtendedOperationItem): string {
   switch (item.type) {
     case "pickup":
@@ -52,91 +47,6 @@ function getActionPath(item: ExtendedOperationItem): string {
   }
 }
 
-function buildOperationItems(
-  vehicles: unknown[], reservations: unknown[], rentals: unknown[], inquiries: unknown[]
-): ExtendedOperationItem[] {
-  const items: ExtendedOperationItem[] = []
-
-  for (const r of reservations as Array<{id: string; status: string; vehicleSummary: string; customerName: string; currency: string; estimatedCost: number; startDate?: string}>) {
-    if (r.status === "Ready") {
-      const startDate = r.startDate ? new Date(r.startDate) : null
-      items.push({
-        id: r.id, type: "pickup" as const,
-        title: `Pickup: ${r.vehicleSummary}`,
-        subtitle: `${r.customerName} · ${r.currency} ${r.estimatedCost.toLocaleString()}`,
-        status: "Ready",
-        customerName: r.customerName, vehiclePlate: r.vehicleSummary,
-        actionLabel: "Start Handover",
-        date: startDate?.toISOString(),
-        endDate: startDate?.toISOString(),
-      })
-    }
-  }
-
-  for (const r of rentals as Array<{id: string; status: string; vehicleSummary: string; customerName: string; odometerStart?: number; actualEnd?: string}>) {
-    if (r.status === "Active") {
-      const endDate = r.actualEnd ? new Date(r.actualEnd) : null
-      items.push({
-        id: r.id, type: "return" as const,
-        title: `Return: ${r.vehicleSummary}`,
-        subtitle: `${r.customerName} · Odo: ${r.odometerStart?.toLocaleString() ?? "?"} km`,
-        status: "Pending",
-        customerName: r.customerName, vehiclePlate: r.vehicleSummary,
-        actionLabel: "Process Return",
-        date: endDate?.toISOString(),
-        endDate: endDate?.toISOString(),
-      })
-    }
-  }
-
-  for (const r of reservations as Array<{id: string; status: string; customerName: string; vehicleSummary: string; currency: string; estimatedCost: number; startDate?: string}>) {
-    if (r.status === "Confirmed" || r.status === "PreRental") {
-      items.push({
-        id: r.id, type: "preparation" as const,
-        title: `Prepare: ${r.customerName}`,
-        subtitle: `${r.vehicleSummary} · ${r.currency} ${r.estimatedCost.toLocaleString()}`,
-        status: "Needs Attention",
-        vehiclePlate: r.vehicleSummary,
-        actionLabel: r.status === "PreRental" ? "Continue Preparation" : "Prepare Vehicle",
-        date: r.startDate,
-        endDate: r.startDate,
-      })
-    }
-  }
-
-  for (const i of inquiries as Array<{id: string; status: string; customerName: string; vehicleSummary: string; startDate: string; endDate: string}>) {
-    if (i.status === "New" || i.status === "Pending") {
-      items.push({
-        id: i.id, type: "inquiry" as const,
-        title: `Inquiry: ${i.customerName}`,
-        subtitle: `${i.vehicleSummary} · ${new Date(i.startDate).toLocaleDateString()} – ${new Date(i.endDate).toLocaleDateString()}`,
-        status: "New",
-        customerName: i.customerName, vehiclePlate: i.vehicleSummary,
-        actionLabel: "Review",
-        date: i.startDate,
-        endDate: i.endDate,
-      })
-    }
-  }
-
-  return items
-}
-
-function getTimeBucket(item: ExtendedOperationItem, now: Date): TimeFilter {
-  if (!item.date) return "all"
-
-  const itemDate = new Date(item.date)
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const tomorrow = new Date(today.getTime() + 86400000)
-  const weekEnd = new Date(today.getTime() + 7 * 86400000)
-
-  if (itemDate < today) return "overdue"
-  if (itemDate.toDateString() === today.toDateString()) return "today"
-  if (itemDate.toDateString() === tomorrow.toDateString()) return "tomorrow"
-  if (itemDate <= weekEnd) return "week"
-  return "all"
-}
-
 const typeConfig: Record<string, { icon: typeof Car; bg: string; text: string; label: string }> = {
   pickup: { icon: Clock, bg: "bg-primary/10", text: "text-primary", label: "Pickup" },
   return: { icon: ArrowRight, bg: "bg-warning/10", text: "text-warning", label: "Return" },
@@ -146,11 +56,11 @@ const typeConfig: Record<string, { icon: typeof Car; bg: string; text: string; l
   inspection: { icon: CheckCircle2, bg: "bg-accent/10", text: "text-accent", label: "Inspection" },
 }
 
-const timeBucketOrder: TimeFilter[] = ["overdue", "today", "tomorrow", "week"]
+const timeBucketOrder: TimeBucket[] = ["overdue", "today", "tomorrow", "week", "later"]
 
 export function OperationsView() {
   const { data: summary } = useOperationsSummary()
-  const { data: vehicles, isLoading: vLoading } = useVehicles()
+  const { isLoading: vLoading } = useVehicles()
   const { data: reservations, isLoading: rLoading } = useReservations()
   const { data: rentals, isLoading: aLoading } = useRentals()
   const { data: inquiries, isLoading: iLoading } = useInquiries()
@@ -159,8 +69,8 @@ export function OperationsView() {
   const loading = vLoading || rLoading || aLoading || iLoading
 
   const items = useMemo(() =>
-    buildOperationItems(vehicles ?? [], reservations ?? [], rentals ?? [], inquiries ?? []),
-    [vehicles, reservations, rentals, inquiries]
+    buildOperationItems(reservations ?? [], rentals ?? [], inquiries ?? []),
+    [reservations, rentals, inquiries]
   )
 
   const now = useMemo(() => new Date(), [])
@@ -171,13 +81,10 @@ export function OperationsView() {
   }, [items, timeFilter, now])
 
   const groupedByTime = useMemo(() => {
-    const groups: Record<TimeFilter, ExtendedOperationItem[]> = {
-      overdue: [], today: [], tomorrow: [], week: [], all: []
+    const groups: Record<TimeBucket, ExtendedOperationItem[]> = {
+      overdue: [], today: [], tomorrow: [], week: [], later: []
     }
-    for (const item of items) {
-      const bucket = getTimeBucket(item, now)
-      if (bucket !== "all") groups[bucket].push(item)
-    }
+    for (const item of items) groups[getTimeBucket(item, now)].push(item)
     return groups
   }, [items, now])
 
@@ -258,19 +165,19 @@ export function OperationsView() {
           const bucketItems = groupedByTime[timeBucket]
           if (!bucketItems?.length) return null
 
-          const bucketLabels: Record<TimeFilter, string> = {
+          const bucketLabels: Record<TimeBucket, string> = {
             overdue: "Overdue",
             today: "Today",
             tomorrow: "Tomorrow",
             week: "This Week",
-            all: "All",
+            later: "Later or undated",
           }
-          const bucketColors: Record<TimeFilter, string> = {
+          const bucketColors: Record<TimeBucket, string> = {
             overdue: "text-destructive",
             today: "text-foreground",
             tomorrow: "text-muted-foreground",
             week: "text-muted-foreground",
-            all: "text-foreground",
+            later: "text-muted-foreground",
           }
 
           const actionItems = bucketItems.filter(item => priorityMap[item.type] === "action")

@@ -41,6 +41,7 @@ export interface ReservationResponse {
   estimatedCost: number;
   currency: string;
   status: ReservationStatus;
+  publicToken?: string;
 }
 
 export type ReservationStatus = "Confirmed" | "PreRental" | "Cancelled" | "Ready" | "Active" | "Completed";

@@ -1,6 +1,7 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { requireMembership } from "./tenancy";
+import { findOrCreateCustomer } from "./customers";
 
 export const listInquiries = query({ args: { businessId: v.id("businesses") }, handler: async (ctx, { businessId }) => {
   await requireMembership(ctx, businessId);
@@ -24,6 +25,7 @@ export const createInquiry = mutation({ args: { businessId: v.id("businesses"), 
     const customer = await ctx.db.get(data.customerId);
     if (!customer || customer.businessId !== businessId) throw new Error("Customer not found");
   }
-  return ctx.db.insert("inquiries", { ...data, businessId, customerPhone: customerPhone ?? "", endDate: endDate ?? data.startDate, status: "new" });
+  const customerId = data.customerId ?? await findOrCreateCustomer(ctx, businessId, data.customerName, customerPhone ?? "");
+  return ctx.db.insert("inquiries", { ...data, businessId, customerId, customerPhone: customerPhone ?? "", endDate: endDate ?? data.startDate, status: "new" });
 } });
-export const setInquiryStatus = mutation({ args: { id: v.id("inquiries"), status: v.union(v.literal("new"), v.literal("contacted"), v.literal("converted"), v.literal("cancelled")) }, handler: async (ctx, { id, status }) => { const item = await ctx.db.get(id); if (!item) throw new Error("Inquiry not found"); await requireMembership(ctx, item.businessId); return ctx.db.patch(id, { status }); } });
+export const setInquiryStatus = mutation({ args: { id: v.id("inquiries"), status: v.union(v.literal("new"), v.literal("contacted"), v.literal("converted"), v.literal("cancelled")) }, handler: async (ctx, { id, status }) => { const item = await ctx.db.get(id); if (!item) throw new Error("Inquiry not found"); await requireMembership(ctx, item.businessId); const customerId = item.customerId ?? (status === "converted" ? await findOrCreateCustomer(ctx, item.businessId, item.customerName, item.customerPhone) : undefined); return ctx.db.patch(id, { status, customerId }); } });
