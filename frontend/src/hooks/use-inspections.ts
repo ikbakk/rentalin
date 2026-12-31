@@ -61,8 +61,8 @@ export function useCompleteInspection() {
 
 export function useFailInspection() {
   const fail = useMutation(api.inspections.fail);
-  return usePendingMutation((data: { id: string; reason: string }) =>
-    fail({ id: data.id as Id<"inspections">, reason: data.reason }),
+  return usePendingMutation((data: { id: string; reason: string; photoUrls?: string[]; notes?: string }) =>
+    fail({ ...data, id: data.id as Id<"inspections"> }),
   );
 }
 

@@ -2,6 +2,9 @@
 
 import { useState, use } from "react"
 import { useVehicleById } from "@/hooks/use-vehicle-by-id"
+import { useReturnToService } from "@/hooks/use-vehicles"
+import { useBusinesses } from "@/hooks/use-active-business"
+import { toast } from "sonner"
 import { useVehicleRentalHistory } from "@/hooks/use-vehicle-rental-history"
 import { EditVehicleDialog } from "../edit-vehicle-dialog"
 import { StatusChip } from "@/components/shared/status-chip"
@@ -37,6 +40,17 @@ function FleetDetailContent({ vehicleId }: { vehicleId: string }) {
   const [editOpen, setEditOpen] = useState(false)
   const { data: vehicle, isLoading: vehicleLoading } = useVehicleById(vehicleId)
   const { data: history, isLoading: historyLoading } = useVehicleRentalHistory(vehicleId)
+  const returnToService = useReturnToService()
+  const businesses = useBusinesses()
+
+  const handleReturnToService = async () => {
+    try {
+      await returnToService.mutateAsync(vehicleId)
+      toast.success("Vehicle returned to service")
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Vehicle could not be returned to service")
+    }
+  }
 
   if (vehicleLoading) {
     return (
@@ -61,6 +75,9 @@ function FleetDetailContent({ vehicleId }: { vehicleId: string }) {
     )
   }
 
+  const role = businesses?.find((business) => business._id === vehicle.businessId)?.role
+  const canReturnToService = vehicle.status === "Maintenance" && (role === "owner" || role === "admin")
+
   return (
     <div className="pb-20 lg:pb-6">
       <div className="border-b border-border px-4 py-4 lg:px-6">
@@ -84,6 +101,11 @@ function FleetDetailContent({ vehicleId }: { vehicleId: string }) {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {canReturnToService && (
+              <Button size="sm" onClick={handleReturnToService} disabled={returnToService.isPending}>
+                Return to service
+              </Button>
+            )}
             <Button
               variant="outline"
               size="icon"

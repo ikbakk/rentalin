@@ -2,6 +2,7 @@ import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { requireMembership, requirePermission } from "./tenancy";
 import { assertVehicleAvailable, parseBookingInterval } from "./bookingRules";
+import { findOrCreateCustomer } from "./customers";
 const status = v.union(v.literal("confirmed"), v.literal("preRental"), v.literal("cancelled"), v.literal("ready"), v.literal("active"), v.literal("completed"));
 export const list = query({ args: { businessId: v.id("businesses") }, handler: async (ctx, { businessId }) => {
   await requireMembership(ctx, businessId);
@@ -53,10 +54,12 @@ export const create = mutation({ args: { businessId: v.id("businesses"), inquiry
   }
 
   await assertVehicleAvailable(ctx, vehicle, interval);
+  // Covers inquiries received before customers were created automatically.
+  const reservationCustomerId = customerId ?? (inquiry ? await findOrCreateCustomer(ctx, businessId, inquiry.customerName, inquiry.customerPhone) : undefined);
   const reservationId = await ctx.db.insert("reservations", {
     businessId,
     inquiryId: data.inquiryId,
-    customerId,
+    customerId: reservationCustomerId,
     vehicleId: data.vehicleId,
     startDate: interval.startDate,
     endDate: interval.endDate,
@@ -65,7 +68,7 @@ export const create = mutation({ args: { businessId: v.id("businesses"), inquiry
     status: "confirmed",
     publicToken: crypto.randomUUID(),
   });
-  if (inquiry) await ctx.db.patch(inquiry._id, { status: "converted" });
+  if (inquiry) await ctx.db.patch(inquiry._id, { status: "converted", customerId: reservationCustomerId });
   return reservationId;
 } });
 export const setStatus = mutation({ args: { id: v.id("reservations"), status }, handler: async (ctx, { id, status }) => {

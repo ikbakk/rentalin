@@ -25,11 +25,10 @@ export const listPublicByBusinessSlug = query({
 
     const vehicles = await ctx.db
       .query("vehicles")
-      .withIndex("by_business_and_status", (q) =>
-        q.eq("businessId", business._id).eq("status", "available"),
-      )
+      .withIndex("by_business", (q) => q.eq("businessId", business._id))
       .collect();
-    return vehicles.map((vehicle) => ({
+    // Dates decide availability (checked on submit); only out-of-service vehicles are hidden.
+    return vehicles.filter((vehicle) => vehicle.status !== "maintenance" && vehicle.status !== "inactive").map((vehicle) => ({
       _id: vehicle._id,
       make: vehicle.make,
       model: vehicle.model,

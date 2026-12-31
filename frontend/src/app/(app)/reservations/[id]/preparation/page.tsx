@@ -23,6 +23,7 @@ import {
 import { cn } from "@/lib/utils"
 import { statusColor } from "@/lib/status-config"
 import { ReservationFinancePanel } from "./finance-panel"
+import { CopyTrackingLink } from "@/components/shared/copy-tracking-link"
 import { useInspections, useCreateInspection } from "@/hooks/use-inspections"
 import { useBusiness } from "@/hooks/use-business"
 import { DEFAULT_BUSINESS_TIME_ZONE, durationInBusinessDays, formatBusinessDate } from "@/lib/business-time"
@@ -181,6 +182,7 @@ export default function PreparationPage() {
                   {reservation.estimatedCost.toLocaleString()}
                 </span>
               </div>
+              <CopyTrackingLink token={reservation.publicToken} />
             </CardContent>
           </Card>
 

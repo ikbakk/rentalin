@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { useReservationById, useStartRental } from "@/hooks/use-reservations"
+import { CopyTrackingLink } from "@/components/shared/copy-tracking-link"
 import { useVehicleById } from "@/hooks/use-vehicle-by-id"
 import { EmptyState } from "@/components/shared/empty-state"
 import { ListSkeleton } from "@/components/shared/loading-skeleton"
@@ -132,6 +133,7 @@ export default function HandoverPage() {
                 </span>
               </div>
             </div>
+            <CopyTrackingLink token={reservation.publicToken} />
           </CardContent>
         </Card>
 
